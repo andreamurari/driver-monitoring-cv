@@ -417,6 +417,54 @@ c6, about 900 of 4,347 validation images; c2-c4 have no room and c9 has no objec
 below 0.237 would therefore be a surprise; "promising" (0.237-0.263) or no gain is the
 expected outcome. The check that matters: does c1 recall rise on both seeds?
 
+### Step B: the metadata vector alone (no image)
+
+Logistic regression on the 30 numbers (`scripts/meta_only_baseline.py`): standard scaler
+fitted on train inside the pipeline, default C (not tuned on validation), train drivers to
+fit, validation drivers to evaluate. **Accuracy 0.764, macro-F1 0.763, log-loss 0.797**:
+far below the image baseline (0.908, 0.290), far above chance (0.10).
+
+| Class | Metadata only | ResNet18 320 (mean of 2 seeds) |
+|---|---|---|
+| c0 safe driving | 0.558 | 0.926 |
+| c1 texting, right | **0.892** | 0.851 |
+| c2 phone call, right | 0.735 | 0.990 |
+| c3 texting, left | 0.874 | 0.998 |
+| c4 phone call, left | 0.817 | 0.990 |
+| c5 radio | 0.848 | 0.962 |
+| c6 drinking | 0.862 | 0.918 |
+| c7 reaching behind | 0.729 | 0.961 |
+| c8 hair and makeup | 0.560 | 0.854 |
+| c9 talking to passenger | **0.718** | 0.628 |
+
+- **The metadata alone beat the image on c1 and on c9.** The c9 part contradicts the
+  prediction above ("c9 has no object"): the coverage table looked only at whether objects
+  are *present*, while the coordinates of hands and face describe *posture*.
+- **Largest coefficients** (comparable thanks to the scaler):
+  c1 `phone1_conf` +1.97, `hand1_cy` +1.85, `phone1_cx` +1.50 (phone, hand low: expected);
+  c6 `cup1_h` +3.72, `cup1_conf` +2.36, `cup2_w` +1.28 (cup: expected);
+  c9 `hand1_cx` +2.52, `cup1_w` +1.65, `hand2_conf` +1.12 (hand position). `cup1_w` has no
+  physical meaning for c9: possibly a shortcut through the six cup-holder drivers, i.e.
+  driver memorisation; to keep an eye on.
+- **The errors are complementary.** Validation images the image baseline gets wrong, and
+  how many of them the metadata model gets right:
+
+  | Class | Seed 0: image wrong / metadata right | Seed 1: image wrong / metadata right |
+  |---|---|---|
+  | c1 | 58 / 52 | 77 / 68 |
+  | c6 | 0 / 0 | 74 / 53 |
+  | c9 | 158 / 91 | 175 / 104 |
+
+  The two models fail on different images: the condition for a fused model to beat both.
+- **The c9 signal depends on the driver:** metadata-only c9 recall 0.91 (p022) and 0.89
+  (p024) but 0.48 (p021) and 0.49 (p039).
+
+**Prediction, corrected** (before training the two-branch model): the gain can come from
+c1, c6 **and c9**; a mean below 0.237 is now plausible, not a surprise. Expect the c9 gain to
+be uneven across validation drivers. The earlier "none on c9" was wrong because only object
+presence had been checked, not positions. Relative features (hands relative to the face),
+set aside earlier, become worth trying as a later step, since c9 is about posture.
+
 ## Next steps
 
 - [x] Day 3: ResNet50, augmentation ablation, 224 vs 320
