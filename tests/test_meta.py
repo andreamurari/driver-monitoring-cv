@@ -7,7 +7,10 @@ confidence instead of x, sorting by x before selecting.
 import numpy as np
 import pandas as pd
 
-from dms.data.meta import N_FEATURES, build_meta_features, feature_names, image_features
+import pytest
+
+from dms.data.meta import (N_FEATURES, build_meta_features, feature_names, image_features,
+                           load_meta_features, save_meta_features)
 
 # Start index of each slot in the vector (5 numbers per slot: conf, cx, cy, w, h)
 PHONE1, CUP1, CUP2, HAND1, HAND2, FACE1 = 0, 5, 10, 15, 20, 25
@@ -123,3 +126,31 @@ def test_empty_image_and_filtered_image_still_present():
     assert np.all(features["img1.jpg"] == 0)  # no box at all
     assert np.all(features["img2.jpg"] == 0)  # only box below conf_min
     assert_slot(features["img3.jpg"], PHONE1, [0.5, 0.3, 0.6, 0.2, 0.4])  # kept
+
+
+def test_save_load_round_trip(tmp_path):
+    features = {
+        "img_b.jpg": image_features(boxes(("phone", 0.5, 0.2, 0.4, 0.4, 0.8))),
+        "img_a.jpg": np.zeros(N_FEATURES, dtype=np.float32),
+    }
+    path = tmp_path / "meta.npz"
+    save_meta_features(features, path, conf_min=0.2, source="fake.csv")
+    loaded = load_meta_features(path)
+    assert set(loaded) == set(features)
+    assert all(isinstance(k, str) for k in loaded)
+    for img, vec in features.items():
+        np.testing.assert_array_equal(loaded[img], vec)
+    with np.load(path) as npz:  # provenance saved, images sorted, no pickle needed
+        assert list(npz["imgs"]) == ["img_a.jpg", "img_b.jpg"]
+        assert float(npz["conf_min"]) == 0.2
+
+
+def test_load_refuses_a_different_slot_layout(tmp_path):
+    # A file built before a change to SLOTS/FIELDS: its feature names differ
+    path = tmp_path / "old.npz"
+    names = feature_names()
+    names[0] = "phone1_score"
+    np.savez(path, imgs=np.array(["img_a.jpg"]), X=np.zeros((1, N_FEATURES), np.float32),
+             feature_names=np.array(names))
+    with pytest.raises(ValueError, match="different slot layout"):
+        load_meta_features(path)

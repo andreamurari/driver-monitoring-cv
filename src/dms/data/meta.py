@@ -13,6 +13,8 @@ in slot 1 and the cup-holder cup (bottom right, x ~ 0.77) in slot 2.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
@@ -51,6 +53,43 @@ def image_features(boxes: pd.DataFrame) -> np.ndarray:
             ]
         start += len(FIELDS) * k  # advance even when the object has no box
     return vec
+
+
+def save_meta_features(features: dict[str, np.ndarray], path: str | Path, **provenance) -> None:
+    """Write {img: vector} to an .npz: imgs, X, feature_names, plus provenance
+    (e.g. conf_min, source cache) so the file says how it was made.
+
+    Images are sorted by name: the same features always give the same file.
+    Strings are saved as plain unicode arrays, so loading needs no allow_pickle.
+    """
+    imgs = sorted(features)
+    X = np.stack([features[img] for img in imgs]).astype(np.float32)
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(path, imgs=np.array(imgs), X=X, feature_names=np.array(feature_names()),
+             **{k: np.array(v) for k, v in provenance.items()})
+
+
+def load_meta_features(path: str | Path) -> dict[str, np.ndarray]:
+    """{img: vector} from a file written by save_meta_features (scripts/save_meta.py).
+
+    Checks that the file was built with the current slot layout: a file saved before a
+    change to SLOTS or FIELDS would silently feed the wrong numbers to the model.
+    """
+    with np.load(path) as npz:  # closes the file: on Windows an open file cannot be overwritten
+        saved = [str(n) for n in npz["feature_names"]]
+        X = npz["X"]
+        imgs = [str(i) for i in npz["imgs"]]
+
+    current = feature_names()
+    if saved != current:
+        first = next((i for i, (a, b) in enumerate(zip(saved, current)) if a != b),
+                     min(len(saved), len(current)))
+        raise ValueError(
+            f"{path} was built with a different slot layout ({len(saved)} features, current "
+            f"{len(current)}; first difference at index {first}). Re-run scripts/save_meta.py"
+        )
+    return {img: X[i] for i, img in enumerate(imgs)}
 
 
 def build_meta_features(det: pd.DataFrame, conf_min: float = CONF_MIN) -> dict[str, np.ndarray]:
