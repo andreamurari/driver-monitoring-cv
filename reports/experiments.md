@@ -15,6 +15,7 @@ are slightly optimistic. The test set is used once, at the end of the project.
 | 2026-11-18 | resnet50_s0 | configs/resnet50.yaml | a243f03 | 0 | by driver | 4 | 0.5255 | 0.820 | overfits after epoch 4 |
 | 2026-11-19 | vit_s16_s0 | configs/vit_s16.yaml | 8ef51d5 | 0 | by driver | 8 | 0.3600 | 0.903 | ViT recipe (lr 5e-5, wd 0.05) |
 | 2026-11-19 | vit_s16_s1 | configs/vit_s16_s1.yaml | d61befa | 1 | by driver | 6 | 0.3468 | 0.896 | ViT seed noise |
+| 2026-12-01 | resnet18_320_s1 | configs/resnet18_320_s1.yaml | ef158d7 | 1 | by driver | 4 | 0.3028 | 0.904 | 320 seed noise (gap 0.027) |
 
 Environment: Kaggle, 1× Tesla T4, batch 64, 224 letterbox, 3 head epochs (lr 1e-3) +
 5 fine-tuning epochs (lr 1e-4), AdamW, cosine schedule, no label smoothing.
@@ -321,6 +322,24 @@ not in high-resolution pixels.
 - A gain between 1x and 2x the seed gap is reported as "promising, needs more seeds", not
   as a success. The test set stays untouched until the ladder is closed.
 
+### Seed noise of the 320 baseline and the resulting threshold
+
+| Run | Val log-loss | Val acc | Best epoch |
+|---|---|---|---|
+| resnet18_320_s0 | 0.2763 | 0.912 | 7 |
+| resnet18_320_s1 | 0.3028 | 0.904 | 4 |
+| mean | 0.2896 | 0.908 | |
+
+- **Gap between seeds: 0.027**, about a quarter of the 0.096 measured at 224: reusing the
+  224 noise would have set an unreachable threshold.
+- **Thresholds**, from the criterion above: 2x gap = 0.053. A new model succeeds if the mean
+  of its 2 seeds is **below 0.237** (0.2896 - 0.053) **and** both seeds are below **0.276**
+  (the better baseline seed). A mean between 0.237 and 0.263 (1x to 2x the gap) is
+  "promising, needs more seeds".
+- Seed 1 peaks at the first fine-tuning epoch (4) and then oscillates between 0.30 and
+  0.33; seed 0 improves until epoch 7. The best epoch is picked on validation, so these
+  validation numbers are slightly optimistic, as for every run in this log.
+
 ### Does the detector see the right object in the right class?
 
 Detector `yolo11n_batch2_s0` (best validation mAP@0.5, 0.840 vs 0.829 for seed 1; chosen
@@ -376,7 +395,7 @@ recalls say whether the mechanism worked where it could.
 - [ ] More seeds for flip before deciding whether to keep it
 - [x] Measure CPU latency at 224 and 320
 - [ ] ViT at 320 (interpolated position embeddings, `img_size=320` in timm): latency and accuracy
-- [ ] Second seed for ResNet18 at 320, before calling it the best model
+- [x] Second seed for ResNet18 at 320, before calling it the best model
 - [ ] `--note` argument in `benchmark.py`, to record measurement conditions in the JSON
 - [ ] Kaggle zip cell: rename the file every day, without `-j`
 - [x] Detector: targeted annotation batch for phones and cups
