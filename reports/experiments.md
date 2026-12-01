@@ -289,6 +289,38 @@ Reference yolo11n at 640: 36 ms.
   not move it at all. The working detector stays **yolo11n at 640 px, trained on both
   batches**; the next gains have to come from data (faces in profile, phones).
 
+## Day 9: does the detector help the classifier?
+
+**Hypothesis.** At 320 px the classifier sees phones, cups and hands as a few dozen pixels.
+Giving it what the detector finds should help the classes decided by small objects
+(c1-c4 texting and phone calls, c6 drinking).
+
+**Ablation ladder**, one step at a time, all on the 320 letterbox ResNet18 recipe:
+
+1. Baseline: ResNet18 at 320 (`configs/resnet18_320.yaml`).
+2. Baseline + a vector of detection metadata (per class: top confidence and normalised box
+   coordinates), no crop pixels.
+3. Baseline + metadata + detector crops through a second branch.
+
+If step 2 already gives most of the gain, the value is in *where the detector found what*,
+not in high-resolution pixels.
+
+**Success criterion, fixed before any run** (2026-12-01):
+
+- **Seed noise first.** The 0.1 log-loss gap measured on day 3 belongs to ResNet18 at 224;
+  the 320 baseline has a single seed. A second seed (`configs/resnet18_320_s1.yaml`)
+  measures the noise of the configuration we actually compare against.
+- **Main criterion:** validation log-loss, mean of 2 seeds, better than the baseline mean
+  by more than **2x the gap between the two baseline seeds**.
+- **Consistency:** both seeds of the new model beat both baseline seeds (the same rule used
+  for the detector on day 8). With 2 seeds the gap can be small by chance; this rule guards
+  against a tiny threshold.
+- **Diagnostic, not decisive:** per-class recall on c1-c4 and c6, where the hypothesis
+  predicts the gain. Per-class numbers are noisier; they explain a result, they do not
+  declare it.
+- A gain between 1x and 2x the seed gap is reported as "promising, needs more seeds", not
+  as a success. The test set stays untouched until the ladder is closed.
+
 ## Next steps
 
 - [x] Day 3: ResNet50, augmentation ablation, 224 vs 320
