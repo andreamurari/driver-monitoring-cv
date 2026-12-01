@@ -385,6 +385,38 @@ on c4 (occluded phone) and c6 (weak cup signal on validation drivers); none on c
 overall gain may well stay below the 2x seed-noise threshold: if so, the per-class
 recalls say whether the mechanism worked where it could.
 
+### Baseline per-class recall: where is there room to gain?
+
+Validation recall of the 320 baseline (`reports/metrics/resnet18_320_s{0,1}_val_detail.json`):
+
+| Class | Seed 0 | Seed 1 | Mean | Gap |
+|---|---|---|---|---|
+| c0 safe driving | 0.874 | 0.978 | 0.926 | 0.105 |
+| c1 texting, right | 0.872 | 0.830 | **0.851** | 0.042 |
+| c2 phone call, right | 0.991 | 0.989 | 0.990 | 0.002 |
+| c3 texting, left | 1.000 | 0.996 | 0.998 | 0.004 |
+| c4 phone call, left | 0.982 | 0.998 | 0.990 | 0.015 |
+| c5 radio | 0.978 | 0.945 | 0.962 | 0.033 |
+| c6 drinking | 1.000 | 0.835 | **0.918** | 0.165 |
+| c7 reaching behind | 0.964 | 0.958 | 0.961 | 0.006 |
+| c8 hair and makeup | 0.801 | 0.907 | 0.854 | 0.107 |
+| c9 talking to passenger | 0.647 | 0.609 | **0.628** | 0.038 |
+
+- **c2, c3 and c4 are already at 0.99-1.00**: there is no room for the phone signal there,
+  whatever the detector sees. Of the phone classes only **c1** (0.85) can gain. Its errors
+  go to c6, c7 and c8 (seed 0: 6% c6, 4% c7; seed 1: 8% c7, 5% c8), classes where the
+  detector finds a phone in 2-10% of images against 95% in c1: exactly what the phone slot
+  should fix.
+- **c6** loses 12% of its images to c8 on seed 1 (hand near the face in both); the cup
+  slot can help, within the limit of the weak cup recall of p039 and p021.
+- **Per-class recall is noisy**: the seed gap reaches 0.165 on c6 and about 0.1 on c0 and
+  c8. It confirms per-class numbers as diagnostics only.
+
+**Prediction, refined** (still before training): the gain can come almost only from c1 and
+c6, about 900 of 4,347 validation images; c2-c4 have no room and c9 has no object. A mean
+below 0.237 would therefore be a surprise; "promising" (0.237-0.263) or no gain is the
+expected outcome. The check that matters: does c1 recall rise on both seeds?
+
 ## Next steps
 
 - [x] Day 3: ResNet50, augmentation ablation, 224 vs 320
