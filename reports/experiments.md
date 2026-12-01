@@ -321,6 +321,51 @@ not in high-resolution pixels.
 - A gain between 1x and 2x the seed gap is reported as "promising, needs more seeds", not
   as a success. The test set stays untouched until the ladder is closed.
 
+### Does the detector see the right object in the right class?
+
+Detector `yolo11n_batch2_s0` (best validation mAP@0.5, 0.840 vs 0.829 for seed 1; chosen
+without the test), run once on all 22,424 images with conf >= 0.05
+(`scripts/cache_detections.py`, cache in `data/detections/`, not versioned). Share of
+images with at least one box, train + val drivers only (`scripts/detection_coverage.py`):
+
+| Class | Phone >=0.25 | Phone >=0.5 | Cup >=0.25 | Cup >=0.5 | Hand >=0.25 | Face >=0.25 |
+|---|---|---|---|---|---|---|
+| c0 safe driving | 3.3 | 0.6 | 25.5 | 21.7 | 99.6 | 97.2 |
+| c1 texting, right | **94.7** | 83.0 | 31.1 | 25.4 | 100.0 | 95.3 |
+| c2 phone call, right | **93.1** | 73.0 | 28.2 | 25.0 | 100.0 | 99.3 |
+| c3 texting, left | **92.5** | 76.2 | 28.6 | 24.0 | 100.0 | 95.8 |
+| c4 phone call, left | **77.8** | 50.8 | 28.0 | 23.6 | 99.0 | 99.9 |
+| c5 radio | 7.3 | 2.3 | 27.1 | 23.1 | 98.8 | 99.9 |
+| c6 drinking | 7.6 | 3.4 | **91.2** | 71.7 | 100.0 | 99.6 |
+| c7 reaching behind | 2.1 | 0.1 | 28.4 | 23.0 | 99.7 | 87.0 |
+| c8 hair and makeup | 10.5 | 2.8 | 30.3 | 21.9 | 99.6 | 95.0 |
+| c9 talking to passenger | 3.3 | 0.4 | 24.2 | 20.1 | 99.9 | 99.8 |
+
+- **Phone:** a strong signal for c1-c3 (93-95% vs at most 10.5% elsewhere at 0.25). The 0.5
+  threshold loses many (c2: 93% to 73%), so the low cache threshold was the right call.
+  c4 is weaker (78%): in a left-hand call the phone is on the far side of the head.
+- **Hands and faces** are in 95-100% of images of every class: their presence separates
+  nothing, only their position can help. Exception: fewer faces in c7 (87%, head turned).
+- **Cups outside c6 are real cups, not false positives.** Six train drivers (p012, p014,
+  p015, p016, p081, p064) have a cup in 96-100% of their non-c6 images; 15 of the other 16
+  drivers in 0-3% (p075: 20%). The 5,115 non-c6 cup boxes sit at the bottom right edge
+  (median centre x 0.77, y 0.97), small (0.7% of the image), confidence 0.86: a cup in the
+  cup holder. So "a cup is present" does not mean drinking; *where* it is does. The
+  metadata vector needs box positions, and "top-confidence cup per image" would often
+  pick the cup holder. None of these six drivers is in validation: a model could learn
+  "cup at the bottom right = these cars", i.e. driver memorisation.
+- **Cups in c6 are weaker on validation:** two of the four validation drivers have low cup
+  recall in their own c6 images (p039 41%, p021 61%), against 70-100% for every train
+  driver. The cup signal will be weaker on validation than on train.
+- **c9 has no object of its own** (3% phones, hands and faces as everywhere). It caused
+  158 of the 382 errors of the 320 baseline (day 5); the detector branch, as designed,
+  cannot address it.
+
+**Prediction, written before training:** a small overall gain, concentrated on c1-c3; little
+on c4 (occluded phone) and c6 (weak cup signal on validation drivers); none on c9. The
+overall gain may well stay below the 2x seed-noise threshold: if so, the per-class
+recalls say whether the mechanism worked where it could.
+
 ## Next steps
 
 - [x] Day 3: ResNet50, augmentation ablation, 224 vs 320
