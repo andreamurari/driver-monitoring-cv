@@ -25,13 +25,25 @@ class DriverDataset:
     """Return (image, class index). `transform` receives a PIL image.
 
     hflip=True mirrors half of the images and swaps the left/right labels (c1<->c3, c2<->c4).
+
+    meta: optional {img name: vector} from dms.data.meta.load_meta_features (day 9, step C).
+    With meta, an item is ((image, meta_vector), label): the model receives two inputs, the
+    label stays on its own. The key is the bare file name (row["img"]): names are unique
+    across classes (22,424 images, 22,424 keys in the .npz).
     """
 
-    def __init__(self, df: pd.DataFrame, root: str | Path, transform=None, hflip: bool = False):
+    def __init__(self, df: pd.DataFrame, root: str | Path, transform=None, hflip: bool = False,
+                 meta: dict | None = None):
         self.df = df.reset_index(drop=True)
         self.root = Path(root)
         self.transform = transform
         self.hflip = hflip
+        self.meta = meta
+        # The flip mirrors the image but not the vector: hand x positions and the order of
+        # the hand slots would no longer match the image.
+        if self.hflip and self.meta is not None:
+            raise ValueError("hflip and meta cannot be used together: flipping the image "
+                             "does not flip the metadata vector, which would be wrong.")
 
     def __len__(self) -> int:
         return len(self.df)
@@ -48,4 +60,12 @@ class DriverDataset:
 
         if self.transform is not None:
             image = self.transform(image)
-        return image, label
+
+        if self.meta is None:
+            return image, label  # unchanged: the baseline behaves as before
+
+        # Never fall back to zeros for a missing image: it would be a silent bug
+        if row["img"] not in self.meta:
+            raise KeyError(f"Metadata for image {row['img']} is missing.")
+        meta_vector = torch.as_tensor(self.meta[row["img"]], dtype=torch.float32)
+        return (image, meta_vector), label
